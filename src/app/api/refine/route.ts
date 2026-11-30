@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createOpenAIClient, callWithFallback, AGENTS } from '@/lib/models';
 import { rejectDisallowed } from '@/lib/request-guards';
+import { describeError, msSince } from '@/lib/log-safe';
 
 /**
  * Iteratively refines the rough notes based on user chat instructions.
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
                 detectedTone = toneData.tone;
             }
         } catch (error) {
-            console.error("Failed to detect tone:", error);
+            console.error("Failed to detect tone:", describeError(error));
         }
 
         // Format conversation history if available
@@ -73,8 +74,12 @@ LATEST USER FEEDBACK/REQUEST:
 ${instructions}
     `;
 
-        console.log("Refining with OpenRouter model:", model);
-        console.log("Rough Notes:", roughNotes);
+        // Sizes only: the notes and the chat are the writer's, and the logs are not (src/lib/log-safe.ts).
+        console.log("Refining with OpenRouter model:", model, {
+            notesChars: roughNotes.length,
+            instructionChars: instructions.length,
+            historyMessages: Array.isArray(conversationHistory) ? conversationHistory.length : 0,
+        });
 
         const openai = createOpenAIClient();
 
@@ -83,6 +88,7 @@ ${instructions}
         if (systemInstruction) agent.systemInstruction = systemInstruction; // Override default
 
         try {
+            const started = Date.now();
             const response = await callWithFallback(
                 openai,
                 [
@@ -92,11 +98,12 @@ ${instructions}
                 agent
             );
 
-            console.log("--- REFINE Agent Output ---");
-            console.log("Content:", response.content);
-            console.log("Detected Tone:", detectedTone || "None");
-            console.log("Model:", response.usedModel);
-            console.log("---------------------------");
+            console.log("--- REFINE Agent Output ---", {
+                model: response.usedModel,
+                notesChars: response.content.length,
+                toneDetected: Boolean(detectedTone),
+                ms: msSince(started),
+            });
 
             return NextResponse.json({
                 text: response.content,
@@ -105,12 +112,12 @@ ${instructions}
             });
 
         } catch (err: unknown) {
-            console.error("OpenRouter API Error:", err);
+            console.error("OpenRouter API Error:", describeError(err));
             const errorMessage = err instanceof Error ? err.message : "Failed to refine content";
             return NextResponse.json({ error: errorMessage }, { status: 500 });
         }
     } catch (error) {
-        console.error("Refine Request Error:", error);
+        console.error("Refine Request Error:", describeError(error));
         const errorMessage = error instanceof Error ? error.message : "Failed to process request.";
         return NextResponse.json({ error: errorMessage }, { status: 500 });
     }

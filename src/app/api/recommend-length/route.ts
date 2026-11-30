@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createOpenAIClient, callWithFallback, AGENTS } from '@/lib/models';
 import { rejectDisallowed } from '@/lib/request-guards';
+import { describeError, msSince } from '@/lib/log-safe';
 
 /**
  * Recommends an optimal letter length (Short, Medium, Long) based on the quantity and depth of rough notes.
@@ -35,6 +36,7 @@ export async function POST(req: NextRequest) {
         if (model) agent.primary = model;
         if (systemInstruction) agent.systemInstruction = systemInstruction; // Override default
 
+        const started = Date.now();
         const response = await callWithFallback(
             openai,
             [
@@ -46,19 +48,22 @@ export async function POST(req: NextRequest) {
 
         const recommendation = response.content.trim() || "Medium";
 
-        console.log("--- RECOMMEND_LENGTH Agent Output ---");
-        console.log("Content:", recommendation);
-        console.log("Model:", response.usedModel);
-        console.log("-------------------------------------");
-
         // Validate output
         const validLengths = ["Short", "Medium", "Long"];
         const finalRec = validLengths.find(l => recommendation.includes(l)) || "Medium";
 
+        // Only the validated choice, never the model's raw reply or the notes (src/lib/log-safe.ts).
+        console.log("--- RECOMMEND_LENGTH Agent Output ---", {
+            model: response.usedModel,
+            notesChars: roughNotes.length,
+            recommendation: finalRec,
+            ms: msSince(started),
+        });
+
         return NextResponse.json({ recommendation: finalRec });
 
     } catch (error: unknown) {
-        console.error("Error recommending length:", error);
+        console.error("Error recommending length:", describeError(error));
         return NextResponse.json({ error: "Failed to recommend length" }, { status: 500 });
     }
 }

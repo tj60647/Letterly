@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createOpenAIClient, AGENTS } from '@/lib/models';
 import { rejectDisallowed } from '@/lib/request-guards';
+import { chars, describeError, msSince } from '@/lib/log-safe';
 
 function cosineSimilarity(vecA: number[], vecB: number[]) {
     let dotProduct = 0;
@@ -51,14 +52,8 @@ export async function POST(req: NextRequest) {
 
         const openai = createOpenAIClient();
 
-        // Log the text used for embeddings
-        console.log("--- Embedding Input A (Rough Notes) ---");
-        console.log(roughNotes);
-        console.log("--- Embedding Input B (Letter) ---");
-        console.log(letter);
-        console.log("----------------------------------");
-
         // Generate embeddings for both inputs and letter
+        const started = Date.now();
         const response = await openai.embeddings.create({
             model: model || AGENTS.SCORED.primary,
             input: [roughNotes, letter],
@@ -69,13 +64,21 @@ export async function POST(req: NextRequest) {
 
         const similarity = cosineSimilarity(embeddingA, embeddingB);
 
+        // Sizes and the score, not the texts: the notes and the letter are the writer's (src/lib/log-safe.ts).
+        console.log("--- SCORE ---", {
+            notesChars: chars(roughNotes),
+            letterChars: chars(letter),
+            score: Number(similarity.toFixed(4)),
+            ms: msSince(started),
+        });
+
         // Normalize or adjust if needed, but raw cosine similarity (-1 to 1) is requested.
         // Usually for text embeddings it's 0 to 1.
 
         return NextResponse.json({ score: similarity });
 
     } catch (error) {
-        console.error("Error calculating score:", error);
+        console.error("Error calculating score:", describeError(error));
         return NextResponse.json({ error: "Failed to calculate score" }, { status: 500 });
     }
 }

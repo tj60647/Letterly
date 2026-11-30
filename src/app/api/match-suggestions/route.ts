@@ -12,6 +12,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createOpenAIClient, AGENTS } from '@/lib/models';
 import { SUGGESTION_MATCH_THRESHOLD } from '@/lib/agent-constants';
 import { rejectDisallowed } from '@/lib/request-guards';
+import { chars, describeError } from '@/lib/log-safe';
 
 function cosineSimilarity(vecA: number[], vecB: number[]) {
     let dotProduct = 0;
@@ -67,24 +68,28 @@ export async function POST(req: NextRequest) {
         // Shared with the System Diagram, which states this threshold.
         const SIMILARITY_THRESHOLD = SUGGESTION_MATCH_THRESHOLD;
 
-        console.log("--- Match Suggestions Scores ---");
-        console.log("Chat Input:", chatInput);
-
+        const scores: number[] = [];
         suggestionEmbeddings.forEach((suggestionEmbedding, index) => {
             const similarity = cosineSimilarity(chatEmbedding, suggestionEmbedding);
-            console.log(`Suggestion ${index}: "${suggestions[index]}" → Score: ${similarity.toFixed(4)} ${similarity >= SIMILARITY_THRESHOLD ? '✓ MATCHED' : ''}`);
+            scores.push(Number(similarity.toFixed(4)));
             if (similarity >= SIMILARITY_THRESHOLD) {
                 matchedIndices.push(index);
             }
         });
 
-        console.log(`Matched Indices: [${matchedIndices.join(', ')}]`);
-        console.log("----------------------------------");
+        // Scores by position, not the texts: the chat and the suggestions are the writer's (src/lib/log-safe.ts).
+        console.log("--- Match Suggestions Scores ---", {
+            chatChars: chars(chatInput),
+            suggestions: suggestions.length,
+            scores,
+            threshold: SIMILARITY_THRESHOLD,
+            matchedIndices,
+        });
 
         return NextResponse.json({ matchedIndices });
 
     } catch (error) {
-        console.error("Error matching suggestions:", error);
+        console.error("Error matching suggestions:", describeError(error));
         return NextResponse.json({ error: "Failed to match suggestions" }, { status: 500 });
     }
 }

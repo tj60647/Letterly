@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createOpenAIClient, callWithFallback, AGENTS } from '@/lib/models';
 import { rejectDisallowed } from '@/lib/request-guards';
+import { describeError, msSince } from '@/lib/log-safe';
 
 /**
  * Detects if the user's message contains a request for an image or illustration.
@@ -38,6 +39,7 @@ export async function POST(req: NextRequest) {
         if (model) agent.primary = model;
         if (systemInstruction) agent.systemInstruction = systemInstruction; // Override default
 
+        const started = Date.now();
         const response = await callWithFallback(
             openai,
             [
@@ -49,11 +51,13 @@ export async function POST(req: NextRequest) {
 
         const imageSubject = response.content.trim();
 
-        console.log("--- DETECT_IMAGE_REQUEST Agent Output ---");
-        console.log("Message:", message);
-        console.log("Image Subject:", imageSubject || "None detected");
-        console.log("Model:", response.usedModel);
-        console.log("------------------------------------------");
+        // Sizes only: the message and the subject drawn from it are the writer's (src/lib/log-safe.ts).
+        console.log("--- DETECT_IMAGE_REQUEST Agent Output ---", {
+            model: response.usedModel,
+            messageChars: message.length,
+            subjectChars: imageSubject.length,
+            ms: msSince(started),
+        });
 
         return NextResponse.json({
             imageSubject: imageSubject || null,
@@ -61,7 +65,7 @@ export async function POST(req: NextRequest) {
         });
 
     } catch (error: unknown) {
-        console.error("Detect Image Request Error:", error);
+        console.error("Detect Image Request Error:", describeError(error));
         const errorMessage = error instanceof Error ? error.message : "Failed to detect image request";
         return NextResponse.json(
             { error: errorMessage },
