@@ -1,10 +1,12 @@
 # Next
 
-Updated: 2026-11-22
+Updated: 2026-11-30
 
 ## Where it stands
 
 Letterly is a design tutorial and a working multi-agent letter writer, used to teach how to prototype agentic systems by bodystorming an activity first. The site at https://letterly.aroughidea.com/ answers and its heartbeat is green; the last feature work (#20, #21, September 2026) made the Eval Suite test saved instruction edits and redrew the System Diagram with similarity measures and stories, and #23 slowed the heartbeat to every two hours.
+
+Its keys are on only during a workshop (TJ, 30 Nov 2026, from the access plan's step 2: anyone could make it spend, and its classes share one network address, so a list would have to name every student). Since 30 Nov `OPENROUTER_API_KEY` and `GOOGLE_API_KEY` are set for Development only on Vercel, not Production or Preview, and production was published again without them: the site answers, `/api/health` answers 503, and nothing can spend. The heartbeat workflow is paused meanwhile, so it doesn't go red between workshops. The OpenRouter key `aroughidea-letterly-prod` itself is still on at OpenRouter, with $9.92 left of its $10 all-time cap.
 
 ## Next step
 
@@ -20,7 +22,10 @@ Make the Writers' Room honest about the Suggestion Matcher and the Line Art Gene
 
 ## Blocked or waiting
 
-- None.
+- Before each workshop, the keys go back on; after it, off again. Ask Claude, or by hand:
+  1. On: in the Vercel project `letterly`, Settings → Environment Variables, add Production (and Preview if wanted) to `OPENROUTER_API_KEY` and `GOOGLE_API_KEY`; publish production again (Deployments → the newest → Redeploy); check `/api/health` answers 200; turn the heartbeat workflow back on in the Actions tab.
+  2. Off: take Production and Preview off both settings again, publish again, check `/api/health` answers 503, pause the heartbeat.
+  The values stay in the Development column, so nothing needs to be pasted. With Claude: `vercel api` PATCH `/v9/projects/letterly/env/<id>` with `{"target": [...], "type": "encrypted"}`, then `vercel redeploy`.
 
 ## Open questions
 
