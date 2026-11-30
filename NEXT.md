@@ -8,11 +8,11 @@ Letterly is a design tutorial and a working multi-agent letter writer, used to t
 
 Its keys are on only during a workshop (TJ, 30 Nov 2026, from the access plan's step 2: anyone could make it spend, and its classes share one network address, so a list would have to name every student). Since 30 Nov `OPENROUTER_API_KEY` and `GOOGLE_API_KEY` are set for Preview only on Vercel (moved from Development the same day, so they stay off laptops: the access plan's step 13; previews need a Vercel sign-in), and production was published again without them: the site answers, `/api/health` answers 503, and nothing can spend. The heartbeat workflow is paused meanwhile, so it doesn't go red between workshops. The OpenRouter key `aroughidea-letterly-prod` itself is still on at OpenRouter, with $9.92 left of its $10 all-time cap.
 
-Branch `claude/access-step-16` (access plan step 16, not merged yet): the server stops writing people's notes, messages and the generated letters into its logs; it logs sizes, counts, models, timings and error kinds instead.
+Pull request #25 (access plan step 16, not merged yet): the server stops writing people's notes, messages and the generated letters into its logs; it logs sizes, counts, models, timings and error kinds instead.
 
 ## Next step
 
-TJ reviews and merges the pull request from `claude/access-step-16`. Merging it publishes the site; nothing else needs doing.
+TJ reviews and merges pull request #25. Merging it publishes the site; nothing else needs doing.
 
 ## After that
 
@@ -25,7 +25,7 @@ TJ reviews and merges the pull request from `claude/access-step-16`. Merging it 
 
 ## Blocked or waiting
 
-- The pull request from `claude/access-step-16` waits on TJ's review.
+- Pull request #25 waits on TJ's review.
 - Before each workshop, the keys go back on; after it, off again. Ask Claude, or by hand:
   1. On: in the Vercel project `letterly`, Settings → Environment Variables, add Production to `OPENROUTER_API_KEY` and `GOOGLE_API_KEY` (they wait in Preview); publish production again (Deployments → the newest → Redeploy); check `/api/health` answers 200; turn the heartbeat workflow back on in the Actions tab.
   2. Off: take Production off both settings again (leave Preview), publish again, check `/api/health` answers 503, pause the heartbeat.
