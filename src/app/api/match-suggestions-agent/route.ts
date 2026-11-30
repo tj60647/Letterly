@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createOpenAIClient, callWithFallback, AGENTS } from '@/lib/models';
 import { rejectDisallowed } from '@/lib/request-guards';
+import { chars, describeError, msSince } from '@/lib/log-safe';
 
 /**
  * Uses an LLM agent to semantically match user chat input to specific suggestions.
@@ -45,16 +46,13 @@ ${suggestions.map((s: string, i: number) => `${i}. ${s}`).join('\n')}
 
 Return a JSON array of matched indices.`;
 
-        console.log("--- Match Suggestions Agent ---");
-        console.log("Chat Input:", chatInput);
-        console.log("Suggestions:", suggestions);
-
         const openai = createOpenAIClient();
 
         const agent = { ...AGENTS.MATCH_SUGGESTIONS };
         if (model) agent.primary = model;
         if (systemInstruction) agent.systemInstruction = systemInstruction; // Override default
 
+        const started = Date.now();
         const result = await callWithFallback(
             openai,
             [
@@ -63,10 +61,7 @@ Return a JSON array of matched indices.`;
             ],
             agent
         );
-
-        console.log("Agent Response:", result.content);
-        console.log("Model:", result.usedModel);
-        console.log("----------------------------------");
+        const ms = msSince(started);
 
         // Parse the JSON response
         let matchedSuggestions: { index: number; score: number }[] = [];
@@ -77,16 +72,23 @@ Return a JSON array of matched indices.`;
                 matchedSuggestions = JSON.parse(jsonMatch[0]);
             }
         } catch (parseError) {
-            console.error("Failed to parse agent response:", parseError);
+            console.error("Failed to parse agent response:", describeError(parseError));
         }
 
-        console.log("Matched Suggestions:", matchedSuggestions);
-        console.log("----------------------------------");
+        // Counts and sizes, not the texts: the chat, the suggestions and the reply are the writer's (src/lib/log-safe.ts).
+        console.log("--- Match Suggestions Agent ---", {
+            model: result.usedModel,
+            chatChars: chars(chatInput),
+            suggestions: suggestions.length,
+            replyChars: result.content.length,
+            matched: Array.isArray(matchedSuggestions) ? matchedSuggestions.length : 0,
+            ms,
+        });
 
         return NextResponse.json({ matchedSuggestions, usedModel: result.usedModel });
 
     } catch (error) {
-        console.error("Error matching suggestions with agent:", error);
+        console.error("Error matching suggestions with agent:", describeError(error));
         return NextResponse.json({ error: "Failed to match suggestions" }, { status: 500 });
     }
 }

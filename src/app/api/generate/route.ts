@@ -12,6 +12,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createOpenAIClient, callWithFallback, AGENTS } from '@/lib/models';
 import { GoogleGenAI } from "@google/genai";
 import { rejectDisallowed } from '@/lib/request-guards';
+import { chars, describeError, msSince } from '@/lib/log-safe';
 
 /**
  * Generates the final letter based on user inputs.
@@ -66,9 +67,10 @@ export async function POST(req: NextRequest) {
                         const imageAgent = AGENTS.IMAGE;
                         const promptText = `${imageAgent.systemInstruction}\n\nTask: Create a black and white line art image based on the subject below.\nSubject: ${imageData.imageSubject}`;
 
-                        console.log("--- IMAGE Generation ---");
-                        console.log("Subject:", imageData.imageSubject);
-                        console.log("Model:", imageAgent.primary);
+                        console.log("--- IMAGE Generation ---", {
+                            model: imageAgent.primary,
+                            subjectChars: chars(imageData.imageSubject),
+                        });
 
                         const response = await ai.models.generateContent({
                             model: imageAgent.primary,
@@ -95,7 +97,7 @@ export async function POST(req: NextRequest) {
                     }
                 }
             } catch (error) {
-                console.error("Failed to generate image:", error);
+                console.error("Failed to generate image:", describeError(error));
             }
         }
 
@@ -117,22 +119,12 @@ export async function POST(req: NextRequest) {
       ${styleExample ? `STYLE REFERENCE (Mimic this writing style): ${styleExample}` : ""}
     `;
 
-        console.log("Generating with OpenRouter model:", model);
-        console.log("Tone:", tone);
-        console.log("Length:", length);
-        console.log("Rough Notes:", cleanedNotes);
-        if (styleExample) {
-            console.log("Style Reference:", styleExample);
-        }
-        else {
-            console.log("Style Reference: None");
-        }
-        if (generatedImage) {
-            console.log("Background Image: Generated");
-        }
-        else {
-            console.log("Background Image: None");
-        }
+        // Sizes only: the notes, style reference and letter are the writer's, and the logs are not (src/lib/log-safe.ts).
+        console.log("Generating with OpenRouter model:", model, {
+            notesChars: cleanedNotes.length,
+            styleChars: chars(styleExample),
+            backgroundImage: Boolean(generatedImage),
+        });
 
         const openai = createOpenAIClient();
 
@@ -141,6 +133,7 @@ export async function POST(req: NextRequest) {
         if (systemInstruction) agent.systemInstruction = systemInstruction; // Override default
 
         try {
+            const started = Date.now();
             const response = await callWithFallback(
                 openai,
                 [
@@ -150,11 +143,12 @@ export async function POST(req: NextRequest) {
                 agent
             );
 
-            console.log("--- GENERATE Agent Output ---");
-            console.log("Content:", response.content);
-            console.log("Model:", response.usedModel);
-            console.log("Returning image:", generatedImage ? `Yes (${generatedImage.substring(0, 50)}...)` : "No");
-            console.log("------------------------------");
+            console.log("--- GENERATE Agent Output ---", {
+                model: response.usedModel,
+                letterChars: response.content.length,
+                imageChars: chars(generatedImage),
+                ms: msSince(started),
+            });
 
             return NextResponse.json({
                 text: response.content,
@@ -162,12 +156,12 @@ export async function POST(req: NextRequest) {
                 backgroundImage: generatedImage
             });
         } catch (err: unknown) {
-            console.error("OpenRouter API Error:", err);
+            console.error("OpenRouter API Error:", describeError(err));
             const errorMessage = err instanceof Error ? err.message : "Failed to generate content via OpenRouter";
             return NextResponse.json({ error: errorMessage }, { status: 500 });
         }
     } catch (error: unknown) {
-        console.error("Request Error:", error);
+        console.error("Request Error:", describeError(error));
         const errorMessage = error instanceof Error ? error.message : "Failed to process request.";
         return NextResponse.json({ error: errorMessage }, { status: 500 });
     }

@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createOpenAIClient, callWithFallback, AGENTS } from '@/lib/models';
 import { rejectDisallowed } from '@/lib/request-guards';
+import { describeError, msSince } from '@/lib/log-safe';
 
 /**
  * Analyzes the current draft and notes to suggest 3 actionable improvements.
@@ -50,6 +51,7 @@ export async function POST(req: NextRequest) {
         if (model) agent.primary = model;
         if (systemInstruction) agent.systemInstruction = systemInstruction; // Override default
 
+        const started = Date.now();
         const response = await callWithFallback(
             openai,
             [
@@ -59,27 +61,22 @@ export async function POST(req: NextRequest) {
             agent,
             { type: "json_object" }
         );
+        const ms = msSince(started);
 
         const content = response.content;
 
-        console.log("--- SUGGEST Agent Output ---");
-        console.log("Raw Content:", content);
-        console.log("Model:", response.usedModel);
-
         let suggestions = [];
+        // How the reply was read, for the log line below; the reply itself is never logged (src/lib/log-safe.ts).
+        let parsedAs = "json";
 
         if (!content || !content.trim()) {
-            console.warn("Suggest agent returned empty content.");
+            console.warn("Suggest agent returned empty content.", { model: response.usedModel, ms });
             return NextResponse.json({ suggestions: [], usedModel: response.usedModel });
         }
 
         try {
             // Some models might include markdown code blocks ```json ... ```
             const cleanContent = content.replace(/```json\n?|\n?```/g, "").trim();
-
-            console.log("--- Suggestions Response ---");
-            console.log("Raw content:", content);
-            console.log("Clean content:", cleanContent);
 
             const parsed = JSON.parse(cleanContent);
 
@@ -93,8 +90,9 @@ export async function POST(req: NextRequest) {
             if (Array.isArray(parsed)) suggestions = parsed;
 
         } catch (e) {
-            console.error("Failed to parse suggestions JSON", e);
-            console.error("Content was:", content);
+            // The parse error's message quotes the reply, so only its kind is logged.
+            console.error("Failed to parse suggestions JSON", describeError(e));
+            parsedAs = "unparsed";
 
             // Try to extract suggestions from malformed JSON
             // Look for array-like content [...]
@@ -109,11 +107,12 @@ export async function POST(req: NextRequest) {
                     const parsed = JSON.parse(fixedJson);
                     if (Array.isArray(parsed)) {
                         suggestions = parsed;
-                        console.log("Fixed and parsed suggestions:", suggestions);
+                        parsedAs = "repaired json";
                     }
                 } catch (fixError) {
-                    console.error("Could not fix JSON:", fixError);
+                    console.error("Could not fix JSON:", describeError(fixError));
                     // Fallback: extract bullet points
+                    parsedAs = "bullets";
                     suggestions = content.split('\n')
                         .filter(line => line.trim().startsWith('-'))
                         .map(line => line.replace(/^-\s*/, '').trim())
@@ -121,6 +120,7 @@ export async function POST(req: NextRequest) {
                 }
             } else {
                 // Fallback: extract bullet points
+                parsedAs = "bullets";
                 suggestions = content.split('\n')
                     .filter(line => line.trim().startsWith('-'))
                     .map(line => line.replace(/^-\s*/, '').trim())
@@ -128,13 +128,21 @@ export async function POST(req: NextRequest) {
             }
         }
 
+        console.log("--- SUGGEST Agent Output ---", {
+            model: response.usedModel,
+            replyChars: content.length,
+            parsedAs,
+            suggestions: suggestions.length,
+            ms,
+        });
+
         return NextResponse.json({
             suggestions,
             usedModel: response.usedModel
         });
 
     } catch (error) {
-        console.error("Error generating suggestions:", error);
+        console.error("Error generating suggestions:", describeError(error));
         return NextResponse.json({ error: "Failed to generate suggestions" }, { status: 500 });
     }
 }

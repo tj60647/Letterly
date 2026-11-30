@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createOpenAIClient, callWithFallback, AGENTS } from '@/lib/models';
 import { rejectDisallowed } from '@/lib/request-guards';
+import { chars, describeError, msSince } from '@/lib/log-safe';
 
 /**
  * Analyzes the user's message to determine if they are requesting a specific tone change.
@@ -45,6 +46,7 @@ Existing available tones: ${tonesList}
 
 Is the user requesting a tone change? If yes, return the matching existing tone or a new tone name. If no, return empty string.`;
 
+        const started = Date.now();
         const response = await callWithFallback(
             openai,
             [
@@ -56,10 +58,13 @@ Is the user requesting a tone change? If yes, return the matching existing tone 
 
         const detectedTone = response.content.trim();
 
-        console.log("--- DETECT_TONE_REQUEST Agent Output ---");
-        console.log("Content:", detectedTone || "(empty)");
-        console.log("Model:", response.usedModel);
-        console.log("-----------------------------------------");
+        // The tone is named from the writer's message, so only whether one was found is logged (src/lib/log-safe.ts).
+        console.log("--- DETECT_TONE_REQUEST Agent Output ---", {
+            model: response.usedModel,
+            messageChars: chars(message),
+            toneDetected: Boolean(detectedTone),
+            ms: msSince(started),
+        });
 
         if (!detectedTone) {
             return NextResponse.json({
@@ -79,7 +84,7 @@ Is the user requesting a tone change? If yes, return the matching existing tone 
         });
 
     } catch (error) {
-        console.error("Tone detection error:", error);
+        console.error("Tone detection error:", describeError(error));
         return NextResponse.json({ tone: null, isNewTone: false }, { status: 500 });
     }
 }
